@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Dumbbell,
@@ -10,7 +9,6 @@ import {
   KeyRound,
   ShieldAlert,
 } from "lucide-react";
-import { changePasswordAction } from "@/actions/auth";
 import { LogoutButton } from "@/components/shared/logout-button";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +22,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export default function ChangePasswordPage() {
-  const router = useRouter();
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
@@ -70,27 +67,50 @@ export default function ChangePasswordPage() {
     }
 
     setIsSubmitting(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15000);
+
     try {
-      const result = await changePasswordAction({
-        currentPassword,
-        newPassword,
-        confirmPassword,
+      const response = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        signal: controller.signal,
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+          confirmPassword,
+        }),
       });
 
-      if (!result.ok) {
-        setError(result.error);
-        if (result.fieldErrors) {
-          setFieldErrors(result.fieldErrors);
+      const body = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        redirectTo?: string;
+        error?: string;
+        fieldErrors?: Record<string, string[]>;
+      };
+
+      if (!response.ok || !body.ok || !body.redirectTo) {
+        setError(
+          body.error ?? "Unable to update password right now. Please try again."
+        );
+        if (body.fieldErrors) {
+          setFieldErrors(body.fieldErrors);
         }
+        setIsSubmitting(false);
         return;
       }
 
-      router.replace(result.data.redirectTo);
-      router.refresh();
-    } catch {
-      setError("Unable to update password right now. Please try again.");
-    } finally {
+      window.location.assign(body.redirectTo);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setError("Request timed out. Please try again.");
+      } else {
+        setError("Unable to update password right now. Please try again.");
+      }
       setIsSubmitting(false);
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   }
 

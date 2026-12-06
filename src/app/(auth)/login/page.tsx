@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Dumbbell,
@@ -32,7 +31,6 @@ interface LoginErrorResponse {
 }
 
 export default function LoginPage() {
-  const router = useRouter();
   const [mode, setMode] = React.useState<LoginMode>("member");
   const [identifier, setIdentifier] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -99,8 +97,7 @@ export default function LoginPage() {
 
       if (response.ok) {
         const data = (await response.json()) as LoginResponseDTO;
-        router.replace(data.redirectTo);
-        router.refresh();
+        window.location.assign(data.redirectTo);
         return;
       }
 

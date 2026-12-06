@@ -1,7 +1,6 @@
 "use server";
 
 import { eq } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { db } from "@/db";
@@ -131,8 +130,6 @@ export async function changePasswordAction(input: {
     });
 
     const redirectTo = session.role === "SUPER_ADMIN" ? "/admin" : "/member";
-    revalidatePath("/");
-    revalidatePath(redirectTo);
 
     return { ok: true, data: { redirectTo } };
   } catch (err) {

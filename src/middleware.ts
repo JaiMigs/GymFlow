@@ -92,6 +92,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     }
 
     if (session.mustChangePassword) {
+      if (matchesPrefix(pathname, "/api/auth/change-password")) {
+        return NextResponse.next();
+      }
       return NextResponse.json(
         { error: "Password change required before accessing this endpoint" },
         { status: 403 }
@@ -136,7 +139,11 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   // 4. Authenticated active sessions: role-based path gating
   const homePath = session.role === "SUPER_ADMIN" ? "/admin" : "/member";
 
-  if (pathname === "/" || matchesPrefix(pathname, "/login")) {
+  if (
+    pathname === "/" ||
+    matchesPrefix(pathname, "/login") ||
+    matchesPrefix(pathname, "/change-password")
+  ) {
     return NextResponse.redirect(new URL(homePath, request.url));
   }
 
