@@ -1,14 +1,14 @@
-import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres, { type Sql } from "postgres";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 
 import * as schema from "./schema";
 
-export type DbClient = PostgresJsDatabase<typeof schema>;
+export type DbClient = NodePgDatabase<typeof schema>;
 export type DbTransaction = Parameters<Parameters<DbClient["transaction"]>[0]>[0];
 export type DbOrTransaction = DbClient | DbTransaction;
 
 const globalForDb = globalThis as unknown as {
-  __gymflowSql?: Sql;
+  __gymflowPool?: Pool;
   __gymflowDb?: DbClient;
 };
 
@@ -20,21 +20,25 @@ function createDbInstance(): DbClient {
     );
   }
 
-  const sqlClient =
-    globalForDb.__gymflowSql ??
-    postgres(databaseUrl, {
-      prepare: false, // Mandatory for Supabase PgBouncer Transaction Pooler (:6543)
-      max: 3, // Keep per-lambda connection footprint minimal on free tier
-      idle_timeout: 20,
-      connect_timeout: 10,
+  const isLocal =
+    databaseUrl.includes("localhost") || databaseUrl.includes("127.0.0.1");
+
+  const pool =
+    globalForDb.__gymflowPool ??
+    new Pool({
+      connectionString: databaseUrl,
+      max: 3,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 10_000,
+      allowExitOnIdle: true,
+      ssl: isLocal ? undefined : { rejectUnauthorized: false },
     });
 
-  if (!globalForDb.__gymflowSql) {
-    globalForDb.__gymflowSql = sqlClient;
+  if (!globalForDb.__gymflowPool) {
+    globalForDb.__gymflowPool = pool;
   }
 
-  const dbInstance =
-    globalForDb.__gymflowDb ?? drizzle(sqlClient, { schema });
+  const dbInstance = globalForDb.__gymflowDb ?? drizzle(pool, { schema });
 
   if (!globalForDb.__gymflowDb) {
     globalForDb.__gymflowDb = dbInstance;
@@ -44,19 +48,19 @@ function createDbInstance(): DbClient {
 }
 
 /**
- * Returns the singleton Drizzle client, lazily initializing the postgres.js pool on first query.
+ * Returns the singleton Drizzle client, lazily initializing the node-postgres pool on first query.
  */
 export function getDb(): DbClient {
   return globalForDb.__gymflowDb ?? createDbInstance();
 }
 
 /**
- * Closes the active postgres.js pool (used by CLI seed/migration scripts).
+ * Closes the active node-postgres pool (used by CLI seed/migration scripts).
  */
 export async function closeDb(): Promise<void> {
-  if (globalForDb.__gymflowSql) {
-    await globalForDb.__gymflowSql.end({ timeout: 5 });
-    globalForDb.__gymflowSql = undefined;
+  if (globalForDb.__gymflowPool) {
+    await globalForDb.__gymflowPool.end();
+    globalForDb.__gymflowPool = undefined;
     globalForDb.__gymflowDb = undefined;
   }
 }
